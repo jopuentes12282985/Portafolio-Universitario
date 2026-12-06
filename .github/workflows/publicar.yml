@@ -1,0 +1,48 @@
+name: Publicar portafolio educativo
+on:
+  workflow_dispatch:
+    inputs:
+      confirmacion:
+        description: 'Escribe PUBLICAR para crear repositorios públicos bajo MIT'
+        required: true
+        type: string
+      cantidad:
+        description: 'Cantidad de proyectos a procesar (1 a 50)'
+        required: true
+        default: '50'
+        type: choice
+        options:
+          - '1'
+          - '5'
+          - '10'
+          - '50'
+permissions:
+  contents: read
+concurrency:
+  group: publicar-portafolio
+  cancel-in-progress: false
+jobs:
+  publicar:
+    if: github.event.inputs.confirmacion == 'PUBLICAR' && github.ref == 'refs/heads/main' && github.actor == 'jopuentes12282985'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Comprobar proyectos sin credenciales
+        run: python3 publicar_portafolio.py
+      - name: Crear repositorios públicos
+        env:
+          GH_TOKEN: ${{ secrets.PORTFOLIO_TOKEN }}
+          LIMIT: ${{ inputs.cantidad }}
+        run: |
+          set -eu
+          if [ -z "$GH_TOKEN" ]; then
+            echo "Falta configurar el secreto PORTFOLIO_TOKEN."
+            exit 1
+          fi
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          gh auth setup-git --hostname github.com
+          python3 publicar_portafolio.py --publish --yes --limit "$LIMIT"
