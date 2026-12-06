@@ -1,0 +1,73 @@
+name: Ciberseguridad - verificar y publicar
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'publicar_ciberseguridad.py'
+      - '.github/workflows/ciberseguridad.yml'
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'Verificar sin publicar o crear repositorios públicos bajo MIT'
+        required: true
+        default: verificar
+        type: choice
+        options:
+          - verificar
+          - publicar
+      confirmacion:
+        description: 'Para publicar escribe PUBLICAR'
+        required: false
+        type: string
+      cantidad:
+        description: 'Cantidad máxima del catálogo a procesar'
+        required: true
+        default: '50'
+        type: choice
+        options:
+          - '1'
+          - '5'
+          - '10'
+          - '50'
+permissions:
+  contents: read
+concurrency:
+  group: ciberseguridad-${{ github.event_name }}
+  cancel-in-progress: false
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Generar y comprobar 50 herramientas sin credenciales
+        run: python3 publicar_ciberseguridad.py
+      - name: Validar sintaxis de todos los módulos
+        run: python3 -m compileall -q portafolio-ciberseguridad-generado
+  publicar:
+    needs: verificar
+    if: github.event_name == 'workflow_dispatch' && inputs.modo == 'publicar' && inputs.confirmacion == 'PUBLICAR' && github.ref == 'refs/heads/main' && github.actor == 'jopuentes12282985'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Generar y comprobar de nuevo sin credenciales
+        run: python3 publicar_ciberseguridad.py
+      - name: Publicar repositorios nuevos sin sobrescribir los existentes
+        env:
+          GH_TOKEN: ${{ secrets.PORTFOLIO_TOKEN }}
+          LIMIT: ${{ inputs.cantidad }}
+        run: |
+          set -eu
+          if [ -z "$GH_TOKEN" ]; then
+            echo "Falta el secreto PORTFOLIO_TOKEN"
+            exit 1
+          fi
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          gh auth setup-git --hostname github.com
+          python3 publicar_ciberseguridad.py --publish --yes --limit "$LIMIT"
